@@ -4,16 +4,24 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.6.0)"
+        description: "Release tag (e.g. v0.12.1)"
         required: true
-        default: "v0.6.0"
+        default: "v0.12.1"
+      publish_registries:
+        description: "Publish packages to PyPI and npm (requires OIDC Trusted Publisher or secrets)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  id-token: write
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   cli-binaries:
-    name: Build CLI + MCP (${{ matrix.target }})
+    name: Build CLI + MCP (${{ matrix.asset }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -28,14 +36,14 @@ jobs:
           - os: macos-14
             target: aarch64-apple-darwin
             asset: anytok-macos-arm64
-          - os: macos-13
+          - os: macos-14
             target: x86_64-apple-darwin
             asset: anytok-macos-x86_64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             asset: anytok-windows-x86_64.exe
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -50,28 +58,59 @@ jobs:
           else
             cp "target/${{ matrix.target }}/release/anytok" "dist/${{ matrix.asset }}"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: cli-${{ matrix.target }}
+          name: cli-${{ matrix.asset }}
           path: dist/*
 
   python-wheels:
-    name: Build PyO3 ABI3 Wheel (${{ matrix.os }})
+    name: Build PyO3 ABI3 Wheel (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-14, macos-13, windows-latest]
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            manylinux: "2_28"
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: "2_28"
+          - os: macos-14
+            target: aarch64-apple-darwin
+            manylinux: ""
+          - os: macos-14
+            target: x86_64-apple-darwin
+            manylinux: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            manylinux: ""
     steps:
-      - uses: actions/checkout@v4
-      - uses: PyO3/maturin-action@v1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: PyO3/maturin-action@552c8fb3332bf8febf199faa4c2db7d2ff4f334a # v1.48.0
         with:
           command: build
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
           args: --release --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: wheels-${{ matrix.os }}
+          name: wheels-${{ matrix.target }}
           path: dist/*.whl
+
+  python-sdist:
+    name: Build Python sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: PyO3/maturin-action@552c8fb3332bf8febf199faa4c2db7d2ff4f334a # v1.48.0
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wheels-sdist
+          path: dist/*.tar.gz
 
   node-addons:
     name: Build N-API Node/Bun Addon (${{ matrix.addon }})
@@ -92,7 +131,7 @@ jobs:
             target: aarch64-apple-darwin
             lib: libanytok_node.dylib
             addon: anytok.darwin-arm64.node
-          - os: macos-13
+          - os: macos-14
             target: x86_64-apple-darwin
             lib: libanytok_node.dylib
             addon: anytok.darwin-x64.node
@@ -101,7 +140,7 @@ jobs:
             lib: anytok_node.dll
             addon: anytok.win32-x64-msvc.node
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -112,52 +151,42 @@ jobs:
         run: |
           mkdir -p dist
           cp "target/${{ matrix.target }}/release/${{ matrix.lib }}" "dist/${{ matrix.addon }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: node-${{ matrix.target }}
           path: dist/*.node
 
-  c-abi-ffi:
-    name: Build C-ABI FFI for Go/C/C++ (${{ matrix.out }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            lib: libanytok.so
-            out: libanytok-linux-x86_64.so
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            lib: libanytok.so
-            out: libanytok-linux-aarch64.so
-          - os: macos-14
-            target: aarch64-apple-darwin
-            lib: libanytok.dylib
-            out: libanytok-macos-arm64.dylib
-          - os: macos-13
-            target: x86_64-apple-darwin
-            lib: libanytok.dylib
-            out: libanytok-macos-x86_64.dylib
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            lib: anytok.dll
-            out: anytok-windows-x86_64.dll
+  publish:
+    name: Upload Release Assets & Publish PyPI + npm
+    needs: [cli-binaries, python-wheels, python-sdist, node-addons]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          targets: ${{ matrix.target }}
-      - name: Build C-ABI FFI library
-        run: cargo build --release -p anytok-ffi --target ${{ matrix.target }}
-      - name: Stage C-ABI library and header
-        shell: bash
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt & Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/${{ matrix.lib }}" "dist/${{ matrix.out }}"
-          cp include/anytok.h dist/anytok.h
-      - uses: actions/upload-artifact@v4
+          cd dist
+          sha256sum anytok-linux-x86_64 anytok-linux-aarch64 anytok-macos-arm64 anytok-macos-x86_64 anytok-windows-x86_64.exe > SHA256SUMS.txt
+          gh release upload "${{ inputs.tag }}" anytok-* *.whl *.tar.gz *.node SHA256SUMS.txt --clobber
+      - name: Publish to PyPI (OIDC Trusted Publisher)
+        if: ${{ inputs.publish_registries }}
+        uses: pypa/gh-action-pypi-publish@76f52bc884231f62b9a034ebfe128415bbaabdfc # v1.12.4
         with:
-          name: ffi-${{ matrix.target }}
-          path: dist/*
+          packages-dir: dist
+          skip-existing: true
+      - name: Stage & Publish Multi-Platform npm Packages
+        if: ${{ inputs.publish_registries && env.NPM_TOKEN != '' }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          python3 scripts/stage_npm_packages.py
+          npm config set //registry.npmjs.org/:_authToken "${NPM_TOKEN}"
+          for pkg in anytok-linux-x64-gnu anytok-linux-arm64-gnu anytok-darwin-arm64 anytok-darwin-x64 anytok-win32-x64-msvc anytok; do
+            (cd "dist/npm/${pkg}" && npm publish --access public --provenance)
+          done

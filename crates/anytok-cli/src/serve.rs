@@ -73,6 +73,11 @@ pub fn cmd_serve(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    #[cfg(not(unix))]
+    if unix_path.is_some() {
+        return Err("--unix domain sockets are only supported on Unix platforms".into());
+    }
+
     let listener = TcpListener::bind(&listen_addr)
         .map_err(|e| format!("Failed binding TCP '{listen_addr}': {e}"))?;
     eprintln!(

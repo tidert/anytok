@@ -1,12 +1,13 @@
 {
   "name": "anytok",
-  "version": "0.12.0",
-  "description": "Ultra-fast, 100% offline pre-flight LLM & RAG token counter, multimodal context X-Ray, 809-model cost matrix, and AST-safe budget fitter (49 embedded official vocabularies, zero downloads)",
+  "version": "0.12.1",
+  "description": "Offline, zero-download LLM & RAG token counter, real-time Context X-Ray, 810-model cost comparator, and AST-safe budget fitter (49 embedded vocabularies)",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tidert/anytok.git"
   },
+  "homepage": "https://github.com/tidert/anytok",
   "main": "index.js",
   "module": "index.mjs",
   "types": "index.d.ts",
@@ -20,9 +21,15 @@
   "files": [
     "index.js",
     "index.mjs",
-    "index.d.ts",
-    "*.node"
+    "index.d.ts"
   ],
+  "optionalDependencies": {
+    "anytok-linux-x64-gnu": "0.12.1",
+    "anytok-linux-arm64-gnu": "0.12.1",
+    "anytok-darwin-arm64": "0.12.1",
+    "anytok-darwin-x64": "0.12.1",
+    "anytok-win32-x64-msvc": "0.12.1"
+  },
   "keywords": [
     "llm",
     "tokenizer",
@@ -30,6 +37,7 @@
     "bpe",
     "mcp",
     "rag",
+    "agents",
     "openrouter",
     "ollama"
   ],

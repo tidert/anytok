@@ -1,7 +1,7 @@
 class Anytok < Formula
   desc "Ultra-fast 100% local LLM & RAG token counter, multimodal X-Ray, MCP server, and budget fitter"
   homepage "https://github.com/tidert/anytok"
-  url "https://github.com/tidert/anytok/archive/refs/tags/v0.12.0.tar.gz"
+  url "https://github.com/tidert/anytok/archive/refs/tags/v0.12.1.tar.gz"
   license "MIT"
   head "https://github.com/tidert/anytok.git", branch: "main"
 
